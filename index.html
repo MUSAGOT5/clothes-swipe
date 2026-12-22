@@ -18,7 +18,7 @@ button{cursor:pointer;background:none;border:0}
 .app{height:100dvh;max-width:1080px;margin:auto;display:flex;flex-direction:column;padding:0 16px env(safe-area-inset-bottom)}
 header{display:flex;align-items:center;gap:20px;height:60px;flex:none}
 nav{display:flex;gap:20px}
-nav button{padding:10px 0;color:#6b6b6b;font-weight:500}
+nav button{white-space:nowrap;padding:10px 0;color:#6b6b6b;font-weight:500}
 nav button[aria-current=page]{color:#111;box-shadow:inset 0 -2px #111}
 #who{margin-left:auto;padding:8px 14px;border:1px solid #ddd;border-radius:20px;font-weight:500;max-width:45vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 main{flex:1;min-height:0;display:flex;flex-direction:column}
@@ -96,6 +96,7 @@ dialog input{flex:1;min-width:0;border:1px solid #bbb;border-radius:10px;padding
   <div id="people"></div>
   <form id="add"><input id="name" maxlength="30" placeholder="Your name" aria-label="Your name" autocomplete="off" required><button class="solid">Start</button></form>
 </dialog>
+<script src="looks.js"></script>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
@@ -184,12 +185,27 @@ function loadAll() {
 /* ---------- Learning: every like and dislike moves the weights ---------- */
 let me = null, swipes = [], seen = new Set(), weights = {};
 const key = n => 'cs.person.' + n;
-const score = f => f.reduce((s, k) => s + (weights[k] || 0), 0);
-function learn(f, liked) {
-  const step = 0.35 * ((liked ? 1 : 0) - 1 / (1 + Math.exp(-score(f))));
-  f.forEach(k => weights[k] = (weights[k] || 0) + step);
+// Each photo's fingerprint: a short list of numbers, where similar-looking pieces have similar numbers.
+const photos = new Map();
+if (window.PHOTO_LOOKS) {
+  const { dims, ids, data } = window.PHOTO_LOOKS, raw = Int8Array.from(atob(data), c => c.charCodeAt(0));
+  ids.forEach((id, n) => { const v = Float32Array.from(raw.subarray(n * dims, (n + 1) * dims)), len = Math.hypot(...v) || 1; photos.set(id, v.map(a => a / len)); });
 }
-function rebuild() { weights = {}; seen = new Set(); swipes.forEach(s => { learn(s.f, s.y); seen.add(s.id); }); }
+const dot = (a, b) => { let s = 0; for (let i = 0; i < b.length; i++) s += a[i] * b[i]; return s; };
+const EYES = 3;       // how strongly the photo counts next to the labels
+const LIKE_BOOST = 3; // a like says more about taste than a skip
+// For every piece: how close it looks to the nearest thing you liked, and to the nearest thing you didn't.
+let nearLike = new Map(), nearNope = new Map();
+const labels = x => x.f.reduce((s, k) => s + (weights[k] || 0), 0);
+const lookalike = x => (nearLike.get(x.id) || 0) - (nearNope.get(x.id) || 0);
+const score = x => labels(x) + EYES * lookalike(x);
+function learn(x, liked) {
+  const step = 0.35 * ((liked ? 1 : 0) - 1 / (1 + Math.exp(-labels(x)))) * (liked ? LIKE_BOOST : 1);
+  x.f.forEach(k => weights[k] = (weights[k] || 0) + step);
+  const v = photos.get(x.id), near = liked ? nearLike : nearNope;
+  if (v) photos.forEach((o, id) => { const d = dot(v, o); if (d > (near.get(id) || 0)) near.set(id, d); });
+}
+function rebuild() { weights = {}; nearLike = new Map(); nearNope = new Map(); seen = new Set(); swipes.forEach(s => { learn(s, s.y); seen.add(s.id); }); }
 function choose(avoid) {
   const skip = new Set(avoid.map(x => x.id));
   const pool = [...items.values()].filter(x => !seen.has(x.id) && !skip.has(x.id));
@@ -204,7 +220,7 @@ function choose(avoid) {
   let best = null, top = -Infinity;
   for (const x of pool) {
     const noise = -Math.log(-Math.log(Math.random() || 1e-9)) * 0.3;
-    const v = score(x.f) + noise - 0.25 * recent.filter(k => k === x.f[0]).length;
+    const v = score(x) + noise - 0.25 * recent.filter(k => k === x.f[0]).length;
     if (v > top) { top = v; best = x; }
   }
   return best;
@@ -257,7 +273,7 @@ function swipe(liked) {
   busy = true;
   const { x, c } = front;
   swipes.push({ id: x.id, y: liked, f: x.f, ...(liked ? { x: record(x) } : {}) });
-  seen.add(x.id); learn(x.f, liked); store();
+  seen.add(x.id); learn(x, liked); store();
   c.style.transition = 'transform .25s ease-in'; tilt(c, (liked ? 1 : -1) * (innerWidth / 2 + 350));
   front = null;
   setTimeout(() => { c.remove(); busy = false; deal(); }, 230);
@@ -311,7 +327,7 @@ function showForYou() {
   if (kinds.length) parts.push('Pieces: ' + kinds.map(label).join(', ').toLowerCase() + '.');
   if (shops.length) parts.push('Shops: ' + shops.map(label).join(', ') + '.');
   $('taste').textContent = parts.length ? 'What you like so far. ' + parts.join(' ') : 'Your best matches so far. Keep swiping to sharpen them.';
-  const ranked = [...items.values()].filter(x => !seen.has(x.id)).map(x => [score(x.f), x]).sort((a, b) => b[0] - a[0]).map(p => p[1]);
+  const ranked = [...items.values()].filter(x => !seen.has(x.id)).map(x => [score(x), x]).sort((a, b) => b[0] - a[0]).map(p => p[1]);
   const used = new Set();
   const section = (title, test, max) => {
     const out = [], per = {};
@@ -324,13 +340,15 @@ function showForYou() {
     const g = el('div', 'grid');
     g.append(...out.map(x => tile(x, 'Like', b => {
       if (seen.has(x.id)) return;
-      swipes.push({ id: x.id, y: true, f: x.f, x: record(x) }); seen.add(x.id); learn(x.f, true); store();
+      swipes.push({ id: x.id, y: true, f: x.f, x: record(x) }); seen.add(x.id); learn(x, true); store();
       if (back?.x === x) { back.c.remove(); back = null; } if (front?.x === x) { front.c.remove(); front = null; } deal();
       b.textContent = 'Liked'; b.disabled = true;
     })));
     box.append(el('h2', '', title), g);
   };
   section('Top picks', () => true, 12);
+  const alike = x => (nearLike.get(x.id) || 0) - 0.5 * (nearNope.get(x.id) || 0);
+  if (photos.size) { ranked.sort((a, b) => alike(b) - alike(a)); section('Looks like what you liked', x => nearLike.get(x.id) > 0.3, 12); ranked.sort((a, b) => score(b) - score(a)); }
   looks.slice(0, 2).forEach(k => section('More ' + label(k), x => x.f.includes(k), 8));
   kinds.slice(0, 2).forEach(k => section('More ' + label(k).toLowerCase(), x => x.f.includes(k), 8));
 }
