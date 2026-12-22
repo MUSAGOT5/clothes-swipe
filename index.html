@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Clothes Swipe</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{font:400 16px/1.45 Inter,system-ui,sans-serif;color:#111;background:#fff;-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0}
+:focus-visible{outline:2px solid #111;outline-offset:2px}
+.app{height:100dvh;max-width:1080px;margin:auto;display:flex;flex-direction:column;padding:0 16px env(safe-area-inset-bottom)}
+header{display:flex;align-items:center;gap:20px;height:60px;flex:none}
+nav{display:flex;gap:20px}
+nav button{padding:10px 0;color:#6b6b6b;font-weight:500}
+nav button[aria-current=page]{color:#111;box-shadow:inset 0 -2px #111}
+#who{margin-left:auto;padding:8px 14px;border:1px solid #ddd;border-radius:20px;font-weight:500;max-width:45vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+main{flex:1;min-height:0;display:flex;flex-direction:column}
+#deck{position:relative;flex:1;min-height:0;width:100%;max-width:430px;margin:4px auto 0}
+.card{position:absolute;inset:0;display:flex;flex-direction:column;background:#fff;border:1px solid #e3e3e3;border-radius:14px;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
+.card.front{z-index:2}
+.photo{position:relative;flex:1;min-height:0;background:#f4f4f4}
+.photo img{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none}
+.dots{position:absolute;top:10px;left:12px;right:12px;display:flex;gap:4px}
+.dots i{flex:1;height:3px;border-radius:2px;background:#0003}
+.dots i.on{background:#111}
+.info{padding:14px 16px 16px;display:grid;grid-template-columns:1fr auto;gap:2px 16px}
+.info h2{font-size:17px;font-weight:600;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.info b{font-size:17px;font-weight:600}
+.info p{color:#666;font-size:14px}
+.stamp{position:absolute;top:32px;padding:6px 14px;border-radius:8px;color:#fff;font-weight:600;font-size:20px;opacity:0}
+.stamp.y{left:18px;background:#15803d}.stamp.n{right:18px;background:#b91c1c}
+.actions{flex:none;display:flex;justify-content:center;align-items:center;gap:22px;padding:16px 0 18px}
+.actions button{width:62px;height:62px;border-radius:50%;border:1px solid #ddd;display:grid;place-items:center;background:#fff}
+.actions button:hover{border-color:#111}
+.actions #undo{width:46px;height:46px}
+.actions button:disabled{opacity:.35;cursor:default}
+svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#undo svg{width:20px;height:20px}
+#no{color:#b91c1c}#yes{color:#15803d}
+.msg{height:100%;display:grid;place-content:center;gap:14px;text-align:center;color:#555}
+.solid{background:#111;color:#fff;border-radius:10px;padding:12px 20px;font-weight:500}
+.list{overflow:auto;padding:8px 0 40px}
+.list h1{font-size:24px;font-weight:600}
+.list>p{color:#555;margin:4px 0 20px;max-width:60ch}
+.list h2{font-size:18px;font-weight:600;margin:32px 0 12px}
+.list h2:first-child{margin-top:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:24px 16px}
+.item a{color:inherit;text-decoration:none;display:block}
+.item img{width:100%;aspect-ratio:3/4;object-fit:cover;background:#f4f4f4;border-radius:10px;display:block;margin-bottom:8px}
+.item span{display:block;font-size:14px;color:#666}
+.item a:hover strong{text-decoration:underline}
+.item strong{font-size:15px;font-weight:500}
+.item button{font-size:14px;color:#666;padding:6px 0;text-decoration:underline}
+dialog{margin:auto;border:0;border-radius:14px;padding:24px;width:min(380px,calc(100vw - 32px))}
+dialog::backdrop{background:#0007}
+dialog h1{font-size:22px;font-weight:600}
+dialog p{color:#555;margin:4px 0 16px;font-size:15px}
+#people button{display:block;width:100%;text-align:left;padding:13px 14px;border:1px solid #ddd;border-radius:10px;margin-bottom:8px;font-weight:500;overflow-wrap:anywhere}
+#people button:hover{border-color:#111}
+dialog form{display:flex;gap:8px;margin-top:12px}
+dialog input{flex:1;min-width:0;border:1px solid #bbb;border-radius:10px;padding:11px 12px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <nav><button id="tabSwipe" aria-current="page">Swipe</button><button id="tabFor">For you</button><button id="tabLikes">Likes</button></nav>
+    <button id="who" aria-label="Switch person"></button>
+  </header>
+  <main id="swipe">
+    <div id="deck"></div>
+    <div class="actions">
+      <button id="no" aria-label="Don't like"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      <button id="undo" aria-label="Undo last swipe"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3"/></svg></button>
+      <button id="yes" aria-label="Like"><svg viewBox="0 0 24 24"><path d="M12 20s-8-5-8-11a4.500 4.500 0 018-2.800A4.500 4.500 0 0120 9c0 6-8 11-8 11z"/></svg></button>
+    </div>
+  </main>
+  <main id="foryou" class="list" hidden>
+    <h1>For you</h1><p id="taste"></p><div id="picks"></div>
+  </main>
+  <main id="likes" class="list" hidden>
+    <h1>Likes</h1><p id="count"></p><div class="grid" id="grid"></div>
+  </main>
+</div>
+<dialog id="picker" aria-labelledby="ptitle">
+  <h1 id="ptitle">Who's swiping?</h1>
+  <p>Each person gets their own likes and their own picks.</p>
+  <div id="people"></div>
+  <form id="add"><input id="name" maxlength="30" placeholder="Your name" aria-label="Your name" autocomplete="off" required><button class="solid">Start</button></form>
+</dialog>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
+
+/* ---------- Real products, read live from each shop ---------- */
+const men = p => p.tags.some(t => /^(men|mens|menswear)$/i.test(t));
+const SHOPS = [
+  { name: 'Techwear Storm', base: 'https://techwearstorm.com', feed: '/products.json', pages: 4 },
+  { name: 'Fuga Studios', base: 'https://fuga-studios.com/en', feed: '/products.json', pages: 2 },
+  { name: 'Hanfu Story', base: 'https://thehanfustory.com', feed: '/collections/hanfu-men/products.json', pages: 1 },
+  { name: 'Thug Club', base: 'https://global.thugclub.store', feed: '/products.json', pages: 2 },
+  { name: 'Jaded London', base: 'https://jadedldn.com/en-us', feed: '/products.json', pages: 8, keep: men },
+];
+const KINDS = [
+  ['Skip', /gift ?card|boxer|brief|thong|bikini|underwear|sticker|key ?chain|shipping|insurance/i],
+  ['Bags', /\bbags?\b|backpack|fanny|duffle|crossbody/i],
+  ['Belts', /\bbelts?\b/i],
+  ['Shoes', /\bboots?\b(?! ?(cut|pant|jean))|shoe|sneaker|slipper|footwear|loafer|sandal/i],
+  ['Accessories', /bracelet|necklace|chain\b|\bring\b|glove|mask|glasses|\btie\b|scarf|scarves|\bcaps?\b|\bhats?\b|beanie|balaclava|visor|brooch|socks|wallet|card holder/i],
+  ['Skirts', /skirt/i],
+  ['Shorts', /shorts|jorts/i],
+  ['Jeans', /jeans|denim (pant|trouser)/i],
+  ['Pants', /pants?\b|trouser|hakama|jogger|cargo|baggy|flared|straight leg|low rise/i],
+  ['Robes and cloaks', /hanfu|robe|cloak|kimono|haori|poncho/i],
+  ['Jackets', /jacket|coat|parka|windbreaker|sherpa|cwu|blazer|bomber|vest|gilet/i],
+  ['Hoodies and knits', /hoodie|sweat|jumper|knit|cardigan|sweater|hooded/i],
+  ['Tops', /shirt|\btops?\b|tee\b|tank|henley|polo|sleeve|waffle/i],
+  ['Sets', /\bsets?\b/i],
+];
+const LOOKS = {
+  leather: /leather|\bpu\b/i, fur: /\bfur\b|shearling|mink|sherpa|fluffy/i, denim: /denim|jean/i, cargo: /cargo|pocket|utility|tactical/i,
+  baggy: /baggy|wide|loose|oversized|balloon|parachute|harem/i, distressed: /distress|ripped|frayed|destroyed|raw|worn/i,
+  studded: /stud|rivet|spike|eyelet/i, straps: /strap|buckle|bondage|harness/i, patchwork: /patch/i, hooded: /hood/i, cropped: /crop/i,
+  flared: /flare|bootcut/i, washed: /wash|faded|acid|vintage/i, camo: /camo/i, gothic: /goth|cross|skull|bone|occult/i,
+  opium: /opium/i, techwear: /techwear|cyberpunk|futuristic/i, 'avant-garde': /avant/i, wasteland: /wasteland|apocalyp|post-/i,
+  japanese: /japan|samurai|hakama|kimono|ninja|haori/i, wuxia: /wuxia|xianxia|dynasty|hanfu/i, corduroy: /corduroy/i, linen: /linen|cotton/i,
+  knit: /knit|mohair|wool/i, zips: /\bzip/i, embroidered: /embroider/i, plaid: /plaid|check|tartan/i, stripes: /stripe/i,
+  graphic: /graphic|print|logo/i, y2k: /y2k/i, layered: /layer|double|2 in 1|detachable/i, metal: /metal|chain|steel|silver/i,
+  black: /black|noir/i, white: /white|cream|ivory|ecru/i, grey: /gr[ea]y|charcoal/i, brown: /brown|tan\b|beige|khaki|camel/i,
+  red: /\bred\b|burgundy|maroon/i, blue: /blue|navy|indigo/i, green: /green|olive/i, pink: /pink|purple/i,
+};
+function clean(p, shop) {
+  const v = p.variants.filter(v => v.available);
+  if (!v.length || !p.images.length || (shop.keep && !shop.keep(p))) return null;
+  const pick = s => (KINDS.find(([, re]) => re.test(s)) || [])[0];
+  if (pick(p.title) === 'Skip' || pick(p.product_type) === 'Skip') return null;
+  const kind = pick(p.product_type || '') || pick(p.title) || 'Other';
+  const price = Math.min(...v.map(x => +x.price));
+  if (!(price > 0 && price < 10000)) return null; // some shops list a few prices in another currency
+  const text = [p.title, p.product_type, ...p.tags.filter(t => t.length < 30)].join(' ');
+  const f = ['kind:' + kind, 'shop:' + shop.name, 'price:' + (price < 60 ? 'under $60' : price < 130 ? '$60 to $130' : price < 300 ? '$130 to $300' : 'over $300')];
+  for (const k in LOOKS) if (LOOKS[k].test(text)) f.push('look:' + k);
+  return { id: shop.name + '/' + p.id, t: p.title, s: shop.name, p: price, u: shop.base + '/products/' + encodeURIComponent(decodeURIComponent(p.handle)),
+    i: p.images.slice(0, 5).map(x => x.src).filter(x => x.startsWith('https://')), f };
+}
+const items = new Map();
+let pending = 0;
+async function loadShop(shop) {
+  const key = 'cs.shop4.' + shop.name, old = load(key, null);
+  if (old) add(old.list);
+  if (old && Date.now() - old.at < 6 * 36e5) return;
+  const list = [];
+  try {
+    for (let n = 1; n <= shop.pages; n++) {
+      const r = await fetch(`${shop.base}${shop.feed}?limit=250&page=${n}`);
+      if (!r.ok) throw new Error(r.status);
+      const ps = (await r.json()).products;
+      const got = ps.map(p => { try { return clean(p, shop); } catch { return null; } }).filter(Boolean);
+      list.push(...got); add(got);
+      if (ps.length < 250) break;
+    }
+    // Drop anything that sold out since last time, then keep the fresh list.
+    if (old) { const now = new Set(list.map(x => x.id)); old.list.forEach(x => now.has(x.id) || items.delete(x.id)); }
+    save(key, { at: Date.now(), list });
+  } catch (e) { console.warn(shop.name + ' did not load', e); }
+}
+function add(list) { list.forEach(x => items.set(x.id, x)); if (me && !front) deal(); }
+function loadAll() {
+  pending = SHOPS.length; deal();
+  SHOPS.forEach(s => loadShop(s).finally(() => { pending--; if (me && !front) deal(); }));
+}
+
+/* ---------- Learning: every like and dislike moves the weights ---------- */
+let me = null, swipes = [], seen = new Set(), weights = {};
+const key = n => 'cs.person.' + n;
+const score = f => f.reduce((s, k) => s + (weights[k] || 0), 0);
+function learn(f, liked) {
+  const step = 0.35 * ((liked ? 1 : 0) - 1 / (1 + Math.exp(-score(f))));
+  f.forEach(k => weights[k] = (weights[k] || 0) + step);
+}
+function rebuild() { weights = {}; seen = new Set(); swipes.forEach(s => { learn(s.f, s.y); seen.add(s.id); }); }
+function choose(avoid) {
+  const skip = new Set(avoid.map(x => x.id));
+  const pool = [...items.values()].filter(x => !seen.has(x.id) && !skip.has(x.id));
+  if (!pool.length) return null;
+  // Early on, and for 1 card in 5 later, show something random so it keeps discovering.
+  if (swipes.length < 8 || Math.random() < 0.2) {
+    const groups = {}; pool.forEach(x => (groups[x.f[0]] ||= []).push(x));
+    const g = Object.values(groups), one = g[Math.floor(Math.random() * g.length)];
+    return one[Math.floor(Math.random() * one.length)];
+  }
+  const recent = [...swipes.slice(-3).map(s => s.f[0]), ...avoid.map(x => x.f[0])];
+  let best = null, top = -Infinity;
+  for (const x of pool) {
+    const noise = -Math.log(-Math.log(Math.random() || 1e-9)) * 0.3;
+    const v = score(x.f) + noise - 0.25 * recent.filter(k => k === x.f[0]).length;
+    if (v > top) { top = v; best = x; }
+  }
+  return best;
+}
+
+/* ---------- Cards ---------- */
+let front = null, back = null, busy = false;
+const img = (src, w) => { const u = new URL(src); u.searchParams.set('width', w); return u.href; };
+const money = n => '$' + (n % 1 ? n.toFixed(2) : n);
+function makeCard(x) {
+  const c = el('article', 'card'), ph = el('div', 'photo'), im = el('img'), dots = el('div', 'dots');
+  let n = 0;
+  im.alt = x.t; im.draggable = false; im.src = img(x.i[0], 800);
+  im.onerror = () => { if (n === 0) { items.delete(x.id); if (front?.x === x || back?.x === x) { if (front?.x === x) front = null; else back = null; c.remove(); deal(); } } else c.flip(-1); };
+  c.flip = d => { n = Math.max(0, Math.min(x.i.length - 1, n + d)); im.src = img(x.i[n], 800); [...dots.children].forEach((e, i) => e.classList.toggle('on', i === n)); };
+  if (x.i.length > 1) x.i.forEach((_, i) => dots.append(el('i', i ? '' : 'on')));
+  ph.append(im, dots, el('div', 'stamp y', 'Like'), el('div', 'stamp n', 'Nope'));
+  const info = el('div', 'info'); info.append(el('h2', '', x.t), el('b', '', money(x.p)), el('p', '', x.s));
+  c.append(ph, info); drag(c);
+  return { x, c };
+}
+function deal() {
+  if (!me) return;
+  if (!front && back) { front = back; back = null; }
+  if (!front) { const x = choose([]); if (x) front = makeCard(x); }
+  if (front && !back) { const x = choose([front.x]); if (x) back = makeCard(x); }
+  const deck = $('deck');
+  deck.querySelectorAll('.msg').forEach(e => e.remove());
+  if (front) {
+    if (back) { back.c.classList.remove('front'); back.c.inert = true; if (!back.c.isConnected) deck.prepend(back.c); }
+    front.c.classList.add('front'); front.c.inert = false; if (!front.c.isConnected) deck.append(front.c);
+  } else {
+    const m = el('div', 'msg');
+    if (pending) m.append(el('p', '', 'Loading clothes from the shops…'));
+    else {
+      m.append(el('p', '', items.size ? "You've seen everything in stock right now." : "Couldn't reach the shops. Check your internet and try again."));
+      const b = el('button', 'solid', 'Try again'); b.onclick = () => { SHOPS.forEach(s => localStorage.removeItem('cs.shop4.' + s.name)); loadAll(); }; m.append(b);
+    }
+    deck.append(m);
+  }
+  $('undo').disabled = !swipes.length; $('yes').disabled = $('no').disabled = !front;
+}
+function tilt(c, dx) {
+  c.style.transform = `translateX(${dx}px) rotate(${dx / 22}deg)`;
+  c.querySelector('.y').style.opacity = Math.max(0, Math.min(1, dx / 90));
+  c.querySelector('.n').style.opacity = Math.max(0, Math.min(1, -dx / 90));
+}
+function swipe(liked) {
+  if (!front || busy) return;
+  busy = true;
+  const { x, c } = front;
+  swipes.push({ id: x.id, y: liked, f: x.f, ...(liked ? { x: record(x) } : {}) });
+  seen.add(x.id); learn(x.f, liked); store();
+  c.style.transition = 'transform .25s ease-in'; tilt(c, (liked ? 1 : -1) * (innerWidth / 2 + 350));
+  front = null;
+  setTimeout(() => { c.remove(); busy = false; deal(); }, 230);
+}
+function drag(c) {
+  let x0 = null, dx = 0, t0 = 0;
+  c.onpointerdown = e => { if (busy || front?.c !== c || e.button) return; x0 = e.clientX; dx = 0; t0 = Date.now(); c.setPointerCapture(e.pointerId); c.style.transition = 'none'; };
+  c.onpointermove = e => { if (x0 !== null) tilt(c, dx = e.clientX - x0); };
+  c.onpointerup = e => {
+    if (x0 === null) return; x0 = null;
+    const fast = Math.abs(dx) > 40 && Math.abs(dx) / (Date.now() - t0) > 0.6;
+    if (Math.abs(dx) > 100 || fast) return swipe(dx > 0);
+    c.style.transition = 'transform .2s'; tilt(c, 0);
+    if (Math.abs(dx) < 6) { const r = c.getBoundingClientRect(); c.flip(e.clientX < r.left + r.width / 2 ? -1 : 1); }
+  };
+  c.onpointercancel = () => { x0 = null; c.style.transition = 'transform .2s'; tilt(c, 0); };
+}
+function undo() {
+  if (!swipes.length || busy) return;
+  const last = swipes.pop(); rebuild(); store();
+  const x = items.get(last.id);
+  if (x) { front?.c.remove(); back?.c.remove(); front = makeCard(x); back = null; }
+  deal();
+}
+let warned = false;
+function store() { if (!save(key(me), swipes) && !warned) { warned = true; alert("This browser isn't saving, so your likes will be lost when you close the page. Private browsing can cause this."); } }
+
+/* ---------- For you and Likes ---------- */
+const label = k => k.split(':')[1];
+function tile(x, action, onclick) {
+  const d = el('div', 'item'), a = el('a'), im = el('img'), b = el('button', '', action);
+  a.href = x.u; a.target = '_blank'; a.rel = 'noopener noreferrer'; im.src = img(x.i[0], 400); im.alt = ''; im.loading = 'lazy';
+  a.append(im, el('strong', '', x.t), el('span', '', x.s + ' · ' + money(x.p)));
+  b.setAttribute('aria-label', action + ' ' + x.t); b.onclick = () => onclick(b);
+  d.append(a, b); return d;
+}
+const record = x => ({ t: x.t, s: x.s, p: x.p, u: x.u, i: x.i.slice(0, 1) });
+function showForYou() {
+  const likes = swipes.filter(s => s.y).length, box = $('picks');
+  box.replaceChildren();
+  if (swipes.length < 8 || likes < 3) {
+    $('taste').textContent = `Swipe on at least 8 pieces and like at least 3, and your picks will show up here. So far: ${swipes.length} swiped, ${likes} liked.`;
+    return;
+  }
+  // A trait counts as "yours" only if you liked it at least twice and it scores well.
+  const n = {}; swipes.forEach(s => s.y && s.f.forEach(k => n[k] = (n[k] || 0) + 1));
+  const mine = p => Object.keys(n).filter(k => k.startsWith(p) && n[k] > 1 && weights[k] > 0.1).sort((a, b) => weights[b] - weights[a]);
+  const looks = mine('look:').slice(0, 4), kinds = mine('kind:').slice(0, 3), shops = mine('shop:').slice(0, 2);
+  const parts = [];
+  if (looks.length) parts.push('Looks: ' + looks.map(label).join(', ') + '.');
+  if (kinds.length) parts.push('Pieces: ' + kinds.map(label).join(', ').toLowerCase() + '.');
+  if (shops.length) parts.push('Shops: ' + shops.map(label).join(', ') + '.');
+  $('taste').textContent = parts.length ? 'What you like so far. ' + parts.join(' ') : 'Your best matches so far. Keep swiping to sharpen them.';
+  const ranked = [...items.values()].filter(x => !seen.has(x.id)).map(x => [score(x.f), x]).sort((a, b) => b[0] - a[0]).map(p => p[1]);
+  const used = new Set();
+  const section = (title, test, max) => {
+    const out = [], per = {};
+    for (const x of ranked) {
+      if (out.length === max) break;
+      if (used.has(x.id) || !test(x) || (per[x.f[0]] || 0) >= max / 2 && !title.startsWith('More')) continue;
+      per[x.f[0]] = (per[x.f[0]] || 0) + 1; used.add(x.id); out.push(x);
+    }
+    if (!out.length) return;
+    const g = el('div', 'grid');
+    g.append(...out.map(x => tile(x, 'Like', b => {
+      if (seen.has(x.id)) return;
+      swipes.push({ id: x.id, y: true, f: x.f, x: record(x) }); seen.add(x.id); learn(x.f, true); store();
+      if (back?.x === x) { back.c.remove(); back = null; } if (front?.x === x) { front.c.remove(); front = null; } deal();
+      b.textContent = 'Liked'; b.disabled = true;
+    })));
+    box.append(el('h2', '', title), g);
+  };
+  section('Top picks', () => true, 12);
+  looks.slice(0, 2).forEach(k => section('More ' + label(k), x => x.f.includes(k), 8));
+  kinds.slice(0, 2).forEach(k => section('More ' + label(k).toLowerCase(), x => x.f.includes(k), 8));
+}
+function showLikes() {
+  const liked = swipes.filter(s => s.y).reverse();
+  $('count').textContent = liked.length ? liked.length + (liked.length === 1 ? ' piece' : ' pieces') + '. Tap one to open it at the shop.' : 'Nothing here yet. Swipe right on something you like.';
+  $('grid').replaceChildren(...liked.map(s => tile(s.x, 'Remove', () => { s.y = false; delete s.x; rebuild(); store(); showLikes(); })));
+}
+const TABS = { swipe: 'tabSwipe', foryou: 'tabFor', likes: 'tabLikes' };
+function tab(name) {
+  for (const t in TABS) { $(t).hidden = t !== name; if (t === name) $(TABS[t]).setAttribute('aria-current', 'page'); else $(TABS[t]).removeAttribute('aria-current'); }
+  if (name === 'likes') showLikes();
+  if (name === 'foryou') { showForYou(); $('foryou').scrollTop = 0; }
+}
+
+/* ---------- People ---------- */
+function pickPerson() {
+  $('people').replaceChildren(...load('cs.people', []).map(n => { const b = el('button', '', n); b.onclick = () => start(n); return b; }));
+  $('name').value = ''; $('picker').showModal();
+}
+function start(n) {
+  const all = load('cs.people', []);
+  n = all.find(p => p.toLowerCase() === n.toLowerCase()) || n;
+  if (!all.includes(n)) save('cs.people', [...all, n]);
+  me = n; save('cs.me', n); swipes = load(key(n), []); rebuild();
+  front = back = null; busy = false; $('deck').replaceChildren(); $('who').textContent = n;
+  if ($('picker').open) $('picker').close();
+  tab('swipe'); deal();
+}
+$('add').onsubmit = e => { e.preventDefault(); const n = $('name').value.trim(); if (n) start(n); };
+$('picker').oncancel = e => { if (!me) e.preventDefault(); };
+$('who').onclick = pickPerson;
+for (const t in TABS) $(TABS[t]).onclick = () => tab(t);
+$('yes').onclick = () => swipe(true); $('no').onclick = () => swipe(false); $('undo').onclick = undo;
+addEventListener('keydown', e => {
+  if ($('picker').open || $('swipe').hidden) return;
+  if (e.key === 'ArrowRight') swipe(true); else if (e.key === 'ArrowLeft') swipe(false); else if (e.key === 'Backspace') undo();
+});
+const last = load('cs.me', null);
+if (last) start(last); else pickPerson();
+loadAll();
+</script>
+</body>
+</html>
