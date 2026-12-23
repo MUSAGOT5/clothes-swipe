@@ -85,6 +85,7 @@ dialog input{flex:1;min-width:0;border:1px solid #bbb;border-radius:10px;padding
 .seg button+button{border-left:1px solid #ddd}
 .seg button[aria-pressed=true]{background:#111;color:#fff}
 #genres{padding:2px 20px 20px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(140px,calc(50% - 6px)),1fr));gap:12px}
+#genres h3{grid-column:1/-1;font-size:15px;font-weight:600;color:#555;margin:10px 0 -2px}#genres h3:first-child{margin-top:0}
 .genre::before{content:'';display:block;padding-top:118%}
 .genre{position:relative;display:block;width:100%;border-radius:12px;overflow:hidden;background:#ececec;text-align:left}
 .genre img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -145,7 +146,8 @@ const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); retur
 
 /* ---------- Real products, read live from each shop (the shops and styles are in shops.js) ---------- */
 const items = new Map(), loading = new Map(), loaded = new Set();
-const CACHE = 'cs-shops-1', FRESH = 6 * 36e5;
+const CACHE = 'cs-shops-3', FRESH = 6 * 36e5;
+if (window.caches) caches.delete('cs-shops-1').catch(() => {}); // sorted into the old styles
 // Old versions kept shop lists in localStorage, where they could crowd out people's likes.
 for (const k of Object.keys(localStorage)) if (k.startsWith('cs.shop')) localStorage.removeItem(k);
 const cacheUrl = shop => location.origin + '/cs-shop/' + encodeURIComponent(shop.name);
@@ -153,7 +155,7 @@ async function cached(shop) { try { return await (await (await caches.open(CACHE
 async function keep(shop, list) { try { await (await caches.open(CACHE)).put(cacheUrl(shop), new Response(JSON.stringify({ at: Date.now(), list }))); } catch { /* it just loads again next time */ } }
 const fitsDept = d => mine.d === 'all' || d === 'u' || d === mine.d;
 const fits = x => fitsDept(x.d) && x.g.some(k => mine.g.includes(k));
-const needed = () => SHOPS.filter(s => (!s.only || fitsDept(s.d)) && [...s.g, ...Object.keys(s.also || {})].some(k => mine.g.includes(k)));
+const needed = () => SHOPS.filter(s => (!s.only || fitsDept(s.d)) && stylesOf(s).some(k => mine.g.includes(k)));
 function loadShop(shop) {
   if (loaded.has(shop.name)) return Promise.resolve();
   if (!loading.has(shop.name)) loading.set(shop.name, readShop(shop).finally(() => loading.delete(shop.name)));
@@ -163,8 +165,15 @@ async function readShop(shop) {
   const old = await cached(shop);
   if (old) add(old.list);
   if (old && Date.now() - old.at < FRESH) { loaded.add(shop.name); return; }
-  const list = new Map();
+  const list = new Map(), hot = new Set();
   try {
+    // The shop's best sellers come in first, so they're what you see first.
+    if (shop.hot) try {
+      const ps = (await (await fetch(`${shop.base}${shop.hot}/products.json?limit=60`)).json()).products;
+      ps.forEach(p => hot.add(shop.name + '/' + p.id));
+      const got = ps.map(p => { try { return clean(p, shop); } catch { return null; } }).filter(Boolean);
+      got.forEach(x => { x.hot = 1; list.set(x.id, x); }); add(got);
+    } catch { /* no best-seller list today */ }
     for (const [path, pages, forced] of shop.feeds) for (let n = 1; n <= pages; n++) {
       const r = await fetch(`${shop.base}${path}/products.json?limit=250&page=${n}`);
       if (!r.ok) throw new Error(r.status);
@@ -197,7 +206,6 @@ if (window.PHOTO_LOOKS) {
 }
 const dot = (a, b) => { let s = 0; for (let i = 0; i < b.length; i++) s += a[i] * b[i]; return s; };
 const EYES = 3;       // how strongly the photo counts next to the labels
-const LIKE_BOOST = 3; // a like says more about taste than a skip
 // For every piece: how close it looks to the nearest thing you liked, and to the nearest thing you didn't.
 let nearLike = new Map(), nearNope = new Map();
 const labels = x => x.f.reduce((s, k) => s + (weights[k] || 0), 0);
@@ -206,32 +214,67 @@ let typical = 0;
 const lookalike = x => photos.has(x.id) ? (nearLike.get(x.id) || 0) - (nearNope.get(x.id) || 0) : typical;
 function settle() { let s = 0, n = 0; photos.forEach((_, id) => { if (items.has(id)) { s += (nearLike.get(id) || 0) - (nearNope.get(id) || 0); n++; } }); typical = n ? s / n : 0; }
 const score = x => labels(x) + EYES * lookalike(x);
-function learn(x, liked) {
-  const step = 0.35 * ((liked ? 1 : 0) - 1 / (1 + Math.exp(-labels(x)))) * (liked ? LIKE_BOOST : 1);
-  x.f.forEach(k => weights[k] = (weights[k] || 0) + step);
+/* After every swipe, refit your taste from everything you've swiped (the last 400), instead of nudging it a little.
+   weights: how much each trait pulls you in. unsure: how little we know about it yet. */
+let unsure = {};
+function fit() {
+  const S = swipes.slice(-400), w = {}, seenIn = {};
+  let base = 0;
+  S.forEach(s => s.f.forEach(k => { w[k] = 0; }));
+  for (let round = 0; round < 40; round++) {
+    const g = {}, h = {}; let gb = 0, hb = 0;
+    for (const s of S) {
+      const p = 1 / (1 + Math.exp(-(base + s.f.reduce((a, k) => a + w[k], 0)))), e = (s.y ? 1 : 0) - p, v = p * (1 - p);
+      gb += e; hb += v;
+      for (const k of s.f) { g[k] = (g[k] || 0) + e; h[k] = (h[k] || 0) + v; }
+    }
+    base += 0.5 * gb / (hb + 0.2);
+    for (const k in w) { w[k] += 0.25 * (g[k] - w[k] * CAREFUL) / (h[k] + CAREFUL); seenIn[k] = h[k]; }
+  }
+  weights = w; unsure = {};
+  for (const k in seenIn) unsure[k] = 1 / Math.sqrt(seenIn[k] + CAREFUL);
+}
+const CAREFUL = 0.7, CURIOUS = 0.15; // higher CAREFUL = slower to judge; higher CURIOUS = more surprises
+function look(x, liked) {
   const v = photos.get(x.id), near = liked ? nearLike : nearNope;
   if (v) photos.forEach((o, id) => { const d = dot(v, o); if (d > (near.get(id) || 0)) near.set(id, d); });
 }
-function rebuild() { weights = {}; nearLike = new Map(); nearNope = new Map(); seen = new Set(); swipes.forEach(s => { learn(s, s.y); seen.add(s.id); }); }
+function learn(x, liked) { look(x, liked); fit(); }
+function rebuild() { nearLike = new Map(); nearNope = new Map(); seen = new Set(); swipes.forEach(s => { look(s, s.y); seen.add(s.id); }); fit(); }
+const bell = () => Math.sqrt(-2 * Math.log(Math.random() || 1e-9)) * Math.cos(2 * Math.PI * Math.random());
+const justSeen = []; // names of the last 25 pieces, so the same thing in another color doesn't come right back
+const nameOf = x => x.s + '/' + x.t.split(/ [-|–] | in /)[0];
 function choose(avoid) {
   const skip = new Set(avoid.map(x => x.id));
-  const pool = [...items.values()].filter(x => !seen.has(x.id) && !skip.has(x.id) && fits(x));
+  let pool = [...items.values()].filter(x => !seen.has(x.id) && !skip.has(x.id) && fits(x));
   if (!pool.length) return null;
-  // Early on, and for 1 card in 5 later, show something random so it keeps discovering.
-  if (swipes.length < 8 || Math.random() < 0.2) {
-    const any = a => a[Math.floor(Math.random() * a.length)];
-    const styles = mine.g.filter(k => pool.some(x => x.g.includes(k))), style = any(styles), groups = {};
-    pool.forEach(x => { if (x.g.includes(style)) (groups[x.f[0]] ||= []).push(x); });
-    return any(any(Object.values(groups)));
+  const names = new Set([...justSeen, ...avoid.map(nameOf)]), fresh = pool.filter(x => !names.has(nameOf(x)));
+  if (fresh.length) pool = fresh;
+  const any = a => a[Math.floor(Math.random() * a.length)];
+  // The first few cards, and 1 in 20 later, are a spread of popular pieces across your styles, so it can find out what you're into.
+  if (swipes.length < 5 || Math.random() < 0.05) {
+    const count = k => swipes.reduce((n, s) => n + s.f.includes(k), 0) + avoid.reduce((n, x) => n + x.f.includes(k), 0);
+    const styles = mine.g.filter(k => pool.some(x => x.g.includes(k))), least = Math.min(...styles.map(k => count('style:' + k)));
+    const style = any(styles.filter(k => count('style:' + k) === least));
+    let few = pool.filter(x => x.g.includes(style) && !['kind:Accessories', 'kind:Bags', 'kind:Belts'].includes(x.f[0]));
+    if (!few.length) few = pool.filter(x => x.g.includes(style));
+    const popular = few.filter(x => x.hot); if (popular.length >= 8) few = popular;
+    const kinds = [...new Set(few.map(x => x.f[0]))], rare = Math.min(...kinds.map(count));
+    const kind = any(kinds.filter(k => count(k) === rare)); few = few.filter(x => x.f[0] === kind);
+    const shop = any([...new Set(few.map(x => x.s))]); // every shop gets a fair turn, so small brands aren't buried
+    return any(few.filter(x => x.s === shop));
   }
+  // Guess your taste, leaning a little toward traits it hasn't tried on you yet.
+  const guess = {}, pull = k => guess[k] ??= (weights[k] || 0) + CURIOUS * bell() * (unsure[k] ?? 1 / Math.sqrt(CAREFUL));
+  const popularity = 0.6 / (1 + swipes.length / 15);
   const recent = [...swipes.slice(-3).map(s => s.f[0]), ...avoid.map(x => x.f[0])];
   const styleOf = f => f.filter(k => k.startsWith('style:') && mine.g.includes(k.slice(6)));
   const recentStyles = [...swipes.slice(-3).map(s => s.f), ...avoid.map(x => x.f)].flatMap(styleOf);
   settle();
   let best = null, top = -Infinity;
   for (const x of pool) {
-    const noise = -Math.log(-Math.log(Math.random() || 1e-9)) * 0.3;
-    const v = score(x) + noise - 0.25 * recent.filter(k => k === x.f[0]).length
+    const v = x.f.reduce((a, k) => a + pull(k), 0) + EYES * 0.5 * lookalike(x) + (x.hot ? popularity : 0) + Math.random() * 0.1
+      - 0.25 * recent.filter(k => k === x.f[0]).length
       - (mine.g.length > 1 ? 0.15 * Math.min(...styleOf(x.f).map(k => recentStyles.filter(r => r === k).length)) : 0);
     if (v > top) { top = v; best = x; }
   }
@@ -250,7 +293,7 @@ function makeCard(x) {
   c.flip = d => { n = Math.max(0, Math.min(x.i.length - 1, n + d)); im.src = img(x.i[n], 800); [...dots.children].forEach((e, i) => e.classList.toggle('on', i === n)); };
   if (x.i.length > 1) x.i.forEach((_, i) => dots.append(el('i', i ? '' : 'on')));
   ph.append(im, dots, el('div', 'stamp y', 'Like'), el('div', 'stamp n', 'Nope'));
-  const info = el('div', 'info'); info.append(el('h2', '', x.t), el('b', '', money(x.p)), el('p', '', x.s));
+  const info = el('div', 'info'); info.append(el('h2', '', x.t), el('b', '', money(x.p)), el('p', '', x.s + (x.hot ? ' · Popular' : '')));
   c.append(ph, info); drag(c);
   return { x, c };
 }
@@ -287,6 +330,7 @@ function swipe(liked) {
   busy = true;
   const { x, c } = front;
   swipes.push({ id: x.id, y: liked, f: x.f, ...(liked ? { x: record(x) } : {}) });
+  justSeen.push(nameOf(x)); if (justSeen.length > 25) justSeen.shift();
   seen.add(x.id); learn(x, liked); store();
   c.style.transition = 'transform .25s ease-in'; tilt(c, (liked ? 1 : -1) * (innerWidth / 2 + 350));
   front = null;
@@ -392,6 +436,7 @@ function start(n) {
   $('who').textContent = n;
   if ($('picker').open) $('picker').close();
   const saved = load(styleKey(n), null);
+  if (saved) saved.g = [...new Set(saved.g.map(k => RENAMED[k] || k))];
   mine = saved || { g: [], d: 'all' };
   redeal(); tab('swipe');
   if (saved) loadAll(); else pickStyles();
@@ -401,9 +446,11 @@ function redeal() { front = back = null; busy = false; $('deck').replaceChildren
 /* ---------- Styles ---------- */
 const styleKey = n => 'cs.styles.' + n;
 // People who used the site before styles existed start with what it used to show them.
-const BEFORE = { g: ['opium', 'techwear', 'y2k', 'hanfu'] };
+const BEFORE = { g: ['emo', 'techwear', 'y2k', 'hanfu'] };
+// Styles that were merged into another one.
+const RENAMED = { opium: 'emo', goth: 'emo', dressy: 'night', skate: 'street', minimal: 'clean', workwear: 'casual', preppy: 'classic' };
 let draft = null;
-const offered = () => GENRES.filter(g => SHOPS.some(s => (!s.only || draft.d !== 'm') && s.g.includes(g.k)));
+const offered = () => GENRES.filter(g => !(g.womens && draft.d === 'm') && SHOPS.some(s => (!s.only || draft.d !== 'm') && stylesOf(s).includes(g.k)));
 function pickStyles() {
   const first = !load(styleKey(me), null);
   draft = first ? { g: swipes.length ? [...BEFORE.g] : [], d: null } : { g: [...mine.g], d: mine.d };
@@ -414,13 +461,15 @@ function drawStyles() {
   $('stylebox').classList.toggle('ask', !draft.d); // first choose whose clothes, then the styles drop down
   const list = offered(); draft.g = draft.g.filter(k => list.some(g => g.k === k));
   $('depts').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.d === draft.d));
-  $('genres').replaceChildren(...list.map(g => {
+  let part = '';
+  $('genres').replaceChildren(...list.flatMap(g => {
     const b = el('button', 'genre'), t = el('i'), src = coverFor(g.k, draft.d);
     if (src) { const im = el('img'); im.alt = ''; im.src = img(src, 400); im.onerror = () => im.remove(); b.append(im); }
     t.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>';
     b.append(el('span', '', g.name), t); b.setAttribute('aria-pressed', draft.g.includes(g.k));
     b.onclick = () => { draft.g = draft.g.includes(g.k) ? draft.g.filter(k => k !== g.k) : [...draft.g, g.k]; b.setAttribute('aria-pressed', draft.g.includes(g.k)); foot(); };
-    return b;
+    if (g.in === part) return [b];
+    part = g.in; return [el('h3', '', part), b];
   }));
   foot();
 }
