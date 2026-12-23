@@ -15,7 +15,7 @@ body{font:400 16px/1.45 Inter,system-ui,sans-serif;color:#111;background:#fff;-w
 button,input{font:inherit;color:inherit}
 button{cursor:pointer;background:none;border:0}
 :focus-visible{outline:2px solid #111;outline-offset:2px}
-.app{height:100dvh;max-width:1080px;margin:auto;display:flex;flex-direction:column;padding:0 16px env(safe-area-inset-bottom)}
+.app{height:100vh;height:100dvh;max-width:1080px;margin:auto;display:flex;flex-direction:column;padding:0 16px env(safe-area-inset-bottom)}
 header{display:flex;align-items:center;gap:20px;height:60px;flex:none}
 nav{display:flex;gap:20px}
 nav button{white-space:nowrap;padding:10px 0;color:#6b6b6b;font-weight:500}
@@ -70,14 +70,21 @@ dialog input{flex:1;min-width:0;border:1px solid #bbb;border-radius:10px;padding
 #styles svg{width:18px;height:18px}
 #styles:hover{border-color:#111}
 #who{margin-left:auto}header{gap:16px}
-#stylebox{width:min(760px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:0;overflow:hidden}
-#stylebox[open]{display:flex;flex-direction:column}
-#stylebox .top{padding:22px 20px 14px}#stylebox .top p{margin-bottom:14px}
+/* The whole box scrolls as one page. Don't make #genres a flexible, separately scrolling area: iPhones squash it to nothing. */
+#stylebox{width:min(760px,calc(100% - 24px));max-width:none;max-height:calc(100% - 24px);padding:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+#stylebox .top{padding:24px 20px 20px}#stylebox .top p{margin-bottom:16px}
+@media (max-width:600px){#stylebox{width:100%;height:100%;max-height:none;margin:0;border-radius:0}}
+#stylebox.ask .seg{flex-direction:column;border:0;gap:12px;border-radius:0}
+#stylebox.ask .seg button{flex:none;padding:22px 20px;border:1px solid #ccc;border-radius:12px;font-size:19px;font-weight:600;color:#111;text-align:left}
+#stylebox.ask #more{display:none}
+#more{animation:drop .35s ease-out}
+@keyframes drop{from{opacity:0;transform:translateY(-24px)}}
+#more h2{font-size:18px;font-weight:600;padding:0 20px 12px}
 .seg{display:flex;border:1px solid #ddd;border-radius:10px;overflow:hidden}
 .seg button{flex:1;padding:11px 4px;font-weight:500;font-size:15px;color:#555}
 .seg button+button{border-left:1px solid #ddd}
 .seg button[aria-pressed=true]{background:#111;color:#fff}
-#genres{flex:1;min-height:0;overflow:auto;padding:2px 20px 16px;display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px;align-content:start;grid-auto-rows:max-content}
+#genres{padding:2px 20px 20px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(140px,calc(50% - 6px)),1fr));gap:12px}
 .genre::before{content:'';display:block;padding-top:118%}
 .genre{position:relative;display:block;width:100%;border-radius:12px;overflow:hidden;background:#ececec;text-align:left}
 .genre img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -86,10 +93,10 @@ dialog input{flex:1;min-width:0;border:1px solid #bbb;border-radius:10px;padding
 .genre i svg{width:16px;height:16px;stroke-width:3;opacity:0}
 .genre[aria-pressed=true]{outline:3px solid #111;outline-offset:2px}
 .genre[aria-pressed=true] i{background:#15803d}.genre[aria-pressed=true] i svg{opacity:1}
-#stylebox .foot{display:flex;gap:10px;align-items:center;padding:14px 20px calc(14px + env(safe-area-inset-bottom));border-top:1px solid #e3e3e3}
+#stylebox .foot{position:sticky;bottom:0;z-index:1;background:#fff;display:flex;gap:10px;align-items:center;padding:14px 20px calc(14px + env(safe-area-inset-bottom));border-top:1px solid #e3e3e3}
 #allstyles{padding:12px 4px;text-decoration:underline;color:#555;white-space:nowrap}
 #stylego{flex:1}.solid:disabled{opacity:.4;cursor:default}
-@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
@@ -121,10 +128,10 @@ dialog input{flex:1;min-width:0;border:1px solid #bbb;border-radius:10px;padding
   <form id="add"><input id="name" maxlength="30" placeholder="Your name" aria-label="Your name" autocomplete="off" required><button class="solid">Start</button></form>
 </dialog>
 <dialog id="stylebox" aria-labelledby="stitle">
-  <div class="top"><h1 id="stitle">What do you like to wear?</h1><p id="shelp">Pick as many as you want. You'll only see clothes from these styles.</p>
-  <div class="seg" id="depts" role="group" aria-label="Whose clothes"><button data-d="m">Men's</button><button data-d="w">Women's</button><button data-d="all">Both</button></div></div>
-  <div id="genres"></div>
-  <div class="foot"><button id="allstyles">Pick all</button><button class="solid" id="stylego">Start swiping</button></div>
+  <div class="top"><h1 id="stitle">Whose clothes do you want to see?</h1><p id="shelp">You can change this any time.</p>
+  <div class="seg" id="depts" role="group" aria-labelledby="stitle"><button data-d="m">Men's</button><button data-d="w">Women's</button><button data-d="all">Both</button></div></div>
+  <div id="more"><h2>Now pick the styles you like</h2><div id="genres"></div>
+  <div class="foot"><button id="allstyles">Pick all</button><button class="solid" id="stylego">Start swiping</button></div></div>
 </dialog>
 <script src="looks.js"></script>
 <script src="shops.js"></script>
@@ -394,16 +401,17 @@ function redeal() { front = back = null; busy = false; $('deck').replaceChildren
 /* ---------- Styles ---------- */
 const styleKey = n => 'cs.styles.' + n;
 // People who used the site before styles existed start with what it used to show them.
-const BEFORE = { g: ['opium', 'techwear', 'y2k', 'hanfu'], d: 'm' };
+const BEFORE = { g: ['opium', 'techwear', 'y2k', 'hanfu'] };
 let draft = null;
 const offered = () => GENRES.filter(g => SHOPS.some(s => (!s.only || draft.d !== 'm') && s.g.includes(g.k)));
 function pickStyles() {
   const first = !load(styleKey(me), null);
-  draft = first ? (swipes.length ? { g: [...BEFORE.g], d: BEFORE.d } : { g: [], d: 'all' }) : { g: [...mine.g], d: mine.d };
+  draft = first ? { g: swipes.length ? [...BEFORE.g] : [], d: null } : { g: [...mine.g], d: mine.d };
   $('stylego').textContent = first ? 'Start swiping' : 'Save';
-  drawStyles(); $('stylebox').showModal(); $('genres').scrollTop = 0;
+  drawStyles(); $('stylebox').showModal(); $('stylebox').scrollTop = 0;
 }
 function drawStyles() {
+  $('stylebox').classList.toggle('ask', !draft.d); // first choose whose clothes, then the styles drop down
   const list = offered(); draft.g = draft.g.filter(k => list.some(g => g.k === k));
   $('depts').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.d === draft.d));
   $('genres').replaceChildren(...list.map(g => {
