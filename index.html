@@ -66,6 +66,29 @@ dialog p{color:#555;margin:4px 0 16px;font-size:15px}
 #people button:hover{border-color:#111}
 dialog form{display:flex;gap:8px;margin-top:12px}
 dialog input{flex:1;min-width:0;border:1px solid #bbb;border-radius:10px;padding:11px 12px}
+#styles{flex:none;width:42px;height:42px;display:grid;place-items:center;border:1px solid #ddd;border-radius:50%}
+#styles svg{width:18px;height:18px}
+#styles:hover{border-color:#111}
+#who{margin-left:auto}header{gap:16px}
+#stylebox{width:min(760px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:0;overflow:hidden}
+#stylebox[open]{display:flex;flex-direction:column}
+#stylebox .top{padding:22px 20px 14px}#stylebox .top p{margin-bottom:14px}
+.seg{display:flex;border:1px solid #ddd;border-radius:10px;overflow:hidden}
+.seg button{flex:1;padding:11px 4px;font-weight:500;font-size:15px;color:#555}
+.seg button+button{border-left:1px solid #ddd}
+.seg button[aria-pressed=true]{background:#111;color:#fff}
+#genres{flex:1;min-height:0;overflow:auto;padding:2px 20px 16px;display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px;align-content:start;grid-auto-rows:max-content}
+.genre::before{content:'';display:block;padding-top:118%}
+.genre{position:relative;display:block;width:100%;border-radius:12px;overflow:hidden;background:#ececec;text-align:left}
+.genre img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.genre span{position:absolute;inset:auto 0 0;padding:34px 12px 10px;background:linear-gradient(#0000,#000c);color:#fff;font-weight:600;font-size:15px;line-height:1.25}
+.genre i{position:absolute;top:10px;right:10px;width:28px;height:28px;border-radius:50%;border:2px solid #fff;background:#0004;display:grid;place-items:center;color:#fff}
+.genre i svg{width:16px;height:16px;stroke-width:3;opacity:0}
+.genre[aria-pressed=true]{outline:3px solid #111;outline-offset:2px}
+.genre[aria-pressed=true] i{background:#15803d}.genre[aria-pressed=true] i svg{opacity:1}
+#stylebox .foot{display:flex;gap:10px;align-items:center;padding:14px 20px calc(14px + env(safe-area-inset-bottom));border-top:1px solid #e3e3e3}
+#allstyles{padding:12px 4px;text-decoration:underline;color:#555;white-space:nowrap}
+#stylego{flex:1}.solid:disabled{opacity:.4;cursor:default}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -74,6 +97,7 @@ dialog input{flex:1;min-width:0;border:1px solid #bbb;border-radius:10px;padding
   <header>
     <nav><button id="tabSwipe" aria-current="page">Swipe</button><button id="tabFor">For you</button><button id="tabLikes">Likes</button></nav>
     <button id="who" aria-label="Switch person"></button>
+    <button id="styles" aria-label="Change your styles"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.500"/><circle cx="8" cy="17" r="2.500"/></svg></button>
   </header>
   <main id="swipe">
     <div id="deck"></div>
@@ -96,7 +120,15 @@ dialog input{flex:1;min-width:0;border:1px solid #bbb;border-radius:10px;padding
   <div id="people"></div>
   <form id="add"><input id="name" maxlength="30" placeholder="Your name" aria-label="Your name" autocomplete="off" required><button class="solid">Start</button></form>
 </dialog>
+<dialog id="stylebox" aria-labelledby="stitle">
+  <div class="top"><h1 id="stitle">What do you like to wear?</h1><p id="shelp">Pick as many as you want. You'll only see clothes from these styles.</p>
+  <div class="seg" id="depts" role="group" aria-label="Whose clothes"><button data-d="m">Men's</button><button data-d="w">Women's</button><button data-d="all">Both</button></div></div>
+  <div id="genres"></div>
+  <div class="foot"><button id="allstyles">Pick all</button><button class="solid" id="stylego">Start swiping</button></div>
+</dialog>
 <script src="looks.js"></script>
+<script src="shops.js"></script>
+<script src="covers.js"></script>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
@@ -104,86 +136,51 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
 
-/* ---------- Real products, read live from each shop ---------- */
-const men = p => p.tags.some(t => /^(men|mens|menswear)$/i.test(t));
-const SHOPS = [
-  { name: 'Techwear Storm', base: 'https://techwearstorm.com', feed: '/products.json', pages: 4 },
-  { name: 'Fuga Studios', base: 'https://fuga-studios.com/en', feed: '/products.json', pages: 2 },
-  { name: 'Hanfu Story', base: 'https://thehanfustory.com', feed: '/collections/hanfu-men/products.json', pages: 1 },
-  { name: 'Thug Club', base: 'https://global.thugclub.store', feed: '/products.json', pages: 2 },
-  { name: 'Jaded London', base: 'https://jadedldn.com/en-us', feed: '/products.json', pages: 8, keep: men },
-];
-const KINDS = [
-  ['Skip', /gift ?card|boxer|brief|thong|bikini|underwear|sticker|key ?chain|shipping|insurance/i],
-  ['Bags', /\bbags?\b|backpack|fanny|duffle|crossbody/i],
-  ['Belts', /\bbelts?\b/i],
-  ['Shoes', /\bboots?\b(?! ?(cut|pant|jean))|shoe|sneaker|slipper|footwear|loafer|sandal/i],
-  ['Accessories', /bracelet|necklace|chain\b|\bring\b|glove|mask|glasses|\btie\b|scarf|scarves|\bcaps?\b|\bhats?\b|beanie|balaclava|visor|brooch|socks|wallet|card holder/i],
-  ['Skirts', /skirt/i],
-  ['Shorts', /shorts|jorts/i],
-  ['Jeans', /jeans|denim (pant|trouser)/i],
-  ['Pants', /pants?\b|trouser|hakama|jogger|cargo|baggy|flared|straight leg|low rise/i],
-  ['Robes and cloaks', /hanfu|robe|cloak|kimono|haori|poncho/i],
-  ['Jackets', /jacket|coat|parka|windbreaker|sherpa|cwu|blazer|bomber|vest|gilet/i],
-  ['Hoodies and knits', /hoodie|sweat|jumper|knit|cardigan|sweater|hooded/i],
-  ['Tops', /shirt|\btops?\b|tee\b|tank|henley|polo|sleeve|waffle/i],
-  ['Sets', /\bsets?\b/i],
-];
-const LOOKS = {
-  leather: /leather|\bpu\b/i, fur: /\bfur\b|shearling|mink|sherpa|fluffy/i, denim: /denim|jean/i, cargo: /cargo|pocket|utility|tactical/i,
-  baggy: /baggy|wide|loose|oversized|balloon|parachute|harem/i, distressed: /distress|ripped|frayed|destroyed|raw|worn/i,
-  studded: /stud|rivet|spike|eyelet/i, straps: /strap|buckle|bondage|harness/i, patchwork: /patch/i, hooded: /hood/i, cropped: /crop/i,
-  flared: /flare|bootcut/i, washed: /wash|faded|acid|vintage/i, camo: /camo/i, gothic: /goth|cross|skull|bone|occult/i,
-  opium: /opium/i, techwear: /techwear|cyberpunk|futuristic/i, 'avant-garde': /avant/i, wasteland: /wasteland|apocalyp|post-/i,
-  japanese: /japan|samurai|hakama|kimono|ninja|haori/i, wuxia: /wuxia|xianxia|dynasty|hanfu/i, corduroy: /corduroy/i, linen: /linen|cotton/i,
-  knit: /knit|mohair|wool/i, zips: /\bzip/i, embroidered: /embroider/i, plaid: /plaid|check|tartan/i, stripes: /stripe/i,
-  graphic: /graphic|print|logo/i, y2k: /y2k/i, layered: /layer|double|2 in 1|detachable/i, metal: /metal|chain|steel|silver/i,
-  black: /black|noir/i, white: /white|cream|ivory|ecru/i, grey: /gr[ea]y|charcoal/i, brown: /brown|tan\b|beige|khaki|camel/i,
-  red: /\bred\b|burgundy|maroon/i, blue: /blue|navy|indigo/i, green: /green|olive/i, pink: /pink|purple/i,
-};
-function clean(p, shop) {
-  const v = p.variants.filter(v => v.available);
-  if (!v.length || !p.images.length || (shop.keep && !shop.keep(p))) return null;
-  const pick = s => (KINDS.find(([, re]) => re.test(s)) || [])[0];
-  if (pick(p.title) === 'Skip' || pick(p.product_type) === 'Skip') return null;
-  const kind = pick(p.product_type || '') || pick(p.title) || 'Other';
-  const price = Math.min(...v.map(x => +x.price));
-  if (!(price > 0 && price < 10000)) return null; // some shops list a few prices in another currency
-  const text = [p.title, p.product_type, ...p.tags.filter(t => t.length < 30)].join(' ');
-  const f = ['kind:' + kind, 'shop:' + shop.name, 'price:' + (price < 60 ? 'under $60' : price < 130 ? '$60 to $130' : price < 300 ? '$130 to $300' : 'over $300')];
-  for (const k in LOOKS) if (LOOKS[k].test(text)) f.push('look:' + k);
-  return { id: shop.name + '/' + p.id, t: p.title, s: shop.name, p: price, u: shop.base + '/products/' + encodeURIComponent(decodeURIComponent(p.handle)),
-    i: p.images.slice(0, 5).map(x => x.src).filter(x => x.startsWith('https://')), f };
+/* ---------- Real products, read live from each shop (the shops and styles are in shops.js) ---------- */
+const items = new Map(), loading = new Map(), loaded = new Set();
+const CACHE = 'cs-shops-1', FRESH = 6 * 36e5;
+// Old versions kept shop lists in localStorage, where they could crowd out people's likes.
+for (const k of Object.keys(localStorage)) if (k.startsWith('cs.shop')) localStorage.removeItem(k);
+const cacheUrl = shop => location.origin + '/cs-shop/' + encodeURIComponent(shop.name);
+async function cached(shop) { try { return await (await (await caches.open(CACHE)).match(cacheUrl(shop)))?.json(); } catch { return null; } }
+async function keep(shop, list) { try { await (await caches.open(CACHE)).put(cacheUrl(shop), new Response(JSON.stringify({ at: Date.now(), list }))); } catch { /* it just loads again next time */ } }
+const fitsDept = d => mine.d === 'all' || d === 'u' || d === mine.d;
+const fits = x => fitsDept(x.d) && x.g.some(k => mine.g.includes(k));
+const needed = () => SHOPS.filter(s => (!s.only || fitsDept(s.d)) && [...s.g, ...Object.keys(s.also || {})].some(k => mine.g.includes(k)));
+function loadShop(shop) {
+  if (loaded.has(shop.name)) return Promise.resolve();
+  if (!loading.has(shop.name)) loading.set(shop.name, readShop(shop).finally(() => loading.delete(shop.name)));
+  return loading.get(shop.name);
 }
-const items = new Map();
-let pending = 0;
-async function loadShop(shop) {
-  const key = 'cs.shop4.' + shop.name, old = load(key, null);
+async function readShop(shop) {
+  const old = await cached(shop);
   if (old) add(old.list);
-  if (old && Date.now() - old.at < 6 * 36e5) return;
-  const list = [];
+  if (old && Date.now() - old.at < FRESH) { loaded.add(shop.name); return; }
+  const list = new Map();
   try {
-    for (let n = 1; n <= shop.pages; n++) {
-      const r = await fetch(`${shop.base}${shop.feed}?limit=250&page=${n}`);
+    for (const [path, pages, forced] of shop.feeds) for (let n = 1; n <= pages; n++) {
+      const r = await fetch(`${shop.base}${path}/products.json?limit=250&page=${n}`);
       if (!r.ok) throw new Error(r.status);
       const ps = (await r.json()).products;
-      const got = ps.map(p => { try { return clean(p, shop); } catch { return null; } }).filter(Boolean);
-      list.push(...got); add(got);
+      const got = ps.map(p => { try { return clean(p, shop, forced); } catch { return null; } }).filter(x => x && !list.has(x.id));
+      got.forEach(x => list.set(x.id, x)); add(got);
       if (ps.length < 250) break;
     }
     // Drop anything that sold out since last time, then keep the fresh list.
-    if (old) { const now = new Set(list.map(x => x.id)); old.list.forEach(x => now.has(x.id) || items.delete(x.id)); }
-    save(key, { at: Date.now(), list });
+    if (old) old.list.forEach(x => list.has(x.id) || items.delete(x.id));
+    loaded.add(shop.name); keep(shop, [...list.values()]);
   } catch (e) { console.warn(shop.name + ' did not load', e); }
 }
 function add(list) { list.forEach(x => items.set(x.id, x)); if (me && !front) deal(); }
+const pending = () => needed().some(s => loading.has(s.name));
 function loadAll() {
-  pending = SHOPS.length; deal();
-  SHOPS.forEach(s => loadShop(s).finally(() => { pending--; if (me && !front) deal(); }));
+  if (!me || !mine.g.length) return;
+  const jobs = needed().map(loadShop); deal();
+  jobs.forEach(j => j.finally(() => { if (me && (!front || !back)) deal(); }));
 }
 
 /* ---------- Learning: every like and dislike moves the weights ---------- */
-let me = null, swipes = [], seen = new Set(), weights = {};
+let me = null, mine = { g: [], d: 'all' }, swipes = [], seen = new Set(), weights = {};
 const key = n => 'cs.person.' + n;
 // Each photo's fingerprint: a short list of numbers, where similar-looking pieces have similar numbers.
 const photos = new Map();
@@ -197,7 +194,10 @@ const LIKE_BOOST = 3; // a like says more about taste than a skip
 // For every piece: how close it looks to the nearest thing you liked, and to the nearest thing you didn't.
 let nearLike = new Map(), nearNope = new Map();
 const labels = x => x.f.reduce((s, k) => s + (weights[k] || 0), 0);
-const lookalike = x => (nearLike.get(x.id) || 0) - (nearNope.get(x.id) || 0);
+// Shops added later have no photo fingerprints, so those pieces get the average instead of losing out.
+let typical = 0;
+const lookalike = x => photos.has(x.id) ? (nearLike.get(x.id) || 0) - (nearNope.get(x.id) || 0) : typical;
+function settle() { let s = 0, n = 0; photos.forEach((_, id) => { if (items.has(id)) { s += (nearLike.get(id) || 0) - (nearNope.get(id) || 0); n++; } }); typical = n ? s / n : 0; }
 const score = x => labels(x) + EYES * lookalike(x);
 function learn(x, liked) {
   const step = 0.35 * ((liked ? 1 : 0) - 1 / (1 + Math.exp(-labels(x)))) * (liked ? LIKE_BOOST : 1);
@@ -208,19 +208,24 @@ function learn(x, liked) {
 function rebuild() { weights = {}; nearLike = new Map(); nearNope = new Map(); seen = new Set(); swipes.forEach(s => { learn(s, s.y); seen.add(s.id); }); }
 function choose(avoid) {
   const skip = new Set(avoid.map(x => x.id));
-  const pool = [...items.values()].filter(x => !seen.has(x.id) && !skip.has(x.id));
+  const pool = [...items.values()].filter(x => !seen.has(x.id) && !skip.has(x.id) && fits(x));
   if (!pool.length) return null;
   // Early on, and for 1 card in 5 later, show something random so it keeps discovering.
   if (swipes.length < 8 || Math.random() < 0.2) {
-    const groups = {}; pool.forEach(x => (groups[x.f[0]] ||= []).push(x));
-    const g = Object.values(groups), one = g[Math.floor(Math.random() * g.length)];
-    return one[Math.floor(Math.random() * one.length)];
+    const any = a => a[Math.floor(Math.random() * a.length)];
+    const styles = mine.g.filter(k => pool.some(x => x.g.includes(k))), style = any(styles), groups = {};
+    pool.forEach(x => { if (x.g.includes(style)) (groups[x.f[0]] ||= []).push(x); });
+    return any(any(Object.values(groups)));
   }
   const recent = [...swipes.slice(-3).map(s => s.f[0]), ...avoid.map(x => x.f[0])];
+  const styleOf = f => f.filter(k => k.startsWith('style:') && mine.g.includes(k.slice(6)));
+  const recentStyles = [...swipes.slice(-3).map(s => s.f), ...avoid.map(x => x.f)].flatMap(styleOf);
+  settle();
   let best = null, top = -Infinity;
   for (const x of pool) {
     const noise = -Math.log(-Math.log(Math.random() || 1e-9)) * 0.3;
-    const v = score(x) + noise - 0.25 * recent.filter(k => k === x.f[0]).length;
+    const v = score(x) + noise - 0.25 * recent.filter(k => k === x.f[0]).length
+      - (mine.g.length > 1 ? 0.15 * Math.min(...styleOf(x.f).map(k => recentStyles.filter(r => r === k).length)) : 0);
     if (v > top) { top = v; best = x; }
   }
   return best;
@@ -254,10 +259,12 @@ function deal() {
     front.c.classList.add('front'); front.c.inert = false; if (!front.c.isConnected) deck.append(front.c);
   } else {
     const m = el('div', 'msg');
-    if (pending) m.append(el('p', '', 'Loading clothes from the shops…'));
+    if (pending()) m.append(el('p', '', 'Loading clothes from the shops…'));
     else {
-      m.append(el('p', '', items.size ? "You've seen everything in stock right now." : "Couldn't reach the shops. Check your internet and try again."));
-      const b = el('button', 'solid', 'Try again'); b.onclick = () => { SHOPS.forEach(s => localStorage.removeItem('cs.shop4.' + s.name)); loadAll(); }; m.append(b);
+      const some = [...items.values()].some(fits), b = el('button', 'solid', some ? 'Pick more styles' : 'Try again');
+      m.append(el('p', '', some ? "You've seen everything in your styles right now." : "Couldn't find anything for these styles. Check your internet, or pick more styles."), b);
+      b.onclick = some ? () => pickStyles() : () => loadAll();
+      if (!some) { const c = el('button', '', 'Change styles'); c.onclick = () => pickStyles(); m.append(c); }
     }
     deck.append(m);
   }
@@ -320,14 +327,15 @@ function showForYou() {
   }
   // A trait counts as "yours" only if you liked it at least twice and it scores well.
   const n = {}; swipes.forEach(s => s.y && s.f.forEach(k => n[k] = (n[k] || 0) + 1));
-  const mine = p => Object.keys(n).filter(k => k.startsWith(p) && n[k] > 1 && weights[k] > 0.1).sort((a, b) => weights[b] - weights[a]);
-  const looks = mine('look:').slice(0, 4), kinds = mine('kind:').slice(0, 3), shops = mine('shop:').slice(0, 2);
+  const top = p => Object.keys(n).filter(k => k.startsWith(p) && n[k] > 1 && weights[k] > 0.1).sort((a, b) => weights[b] - weights[a]);
+  const looks = top('look:').slice(0, 4), kinds = top('kind:').slice(0, 3), shops = top('shop:').slice(0, 2);
   const parts = [];
   if (looks.length) parts.push('Looks: ' + looks.map(label).join(', ') + '.');
   if (kinds.length) parts.push('Pieces: ' + kinds.map(label).join(', ').toLowerCase() + '.');
   if (shops.length) parts.push('Shops: ' + shops.map(label).join(', ') + '.');
   $('taste').textContent = parts.length ? 'What you like so far. ' + parts.join(' ') : 'Your best matches so far. Keep swiping to sharpen them.';
-  const ranked = [...items.values()].filter(x => !seen.has(x.id)).map(x => [score(x), x]).sort((a, b) => b[0] - a[0]).map(p => p[1]);
+  settle();
+  const ranked = [...items.values()].filter(x => !seen.has(x.id) && fits(x)).map(x => [score(x), x]).sort((a, b) => b[0] - a[0]).map(p => p[1]);
   const used = new Set();
   const section = (title, test, max) => {
     const out = [], per = {};
@@ -374,22 +382,61 @@ function start(n) {
   n = all.find(p => p.toLowerCase() === n.toLowerCase()) || n;
   if (!all.includes(n)) save('cs.people', [...all, n]);
   me = n; save('cs.me', n); swipes = load(key(n), []); rebuild();
-  front = back = null; busy = false; $('deck').replaceChildren(); $('who').textContent = n;
+  $('who').textContent = n;
   if ($('picker').open) $('picker').close();
-  tab('swipe'); deal();
+  const saved = load(styleKey(n), null);
+  mine = saved || { g: [], d: 'all' };
+  redeal(); tab('swipe');
+  if (saved) loadAll(); else pickStyles();
 }
+function redeal() { front = back = null; busy = false; $('deck').replaceChildren(); }
+
+/* ---------- Styles ---------- */
+const styleKey = n => 'cs.styles.' + n;
+// People who used the site before styles existed start with what it used to show them.
+const BEFORE = { g: ['opium', 'techwear', 'y2k', 'hanfu'], d: 'm' };
+let draft = null;
+const offered = () => GENRES.filter(g => SHOPS.some(s => (!s.only || draft.d !== 'm') && s.g.includes(g.k)));
+function pickStyles() {
+  const first = !load(styleKey(me), null);
+  draft = first ? (swipes.length ? { g: [...BEFORE.g], d: BEFORE.d } : { g: [], d: 'all' }) : { g: [...mine.g], d: mine.d };
+  $('stylego').textContent = first ? 'Start swiping' : 'Save';
+  drawStyles(); $('stylebox').showModal(); $('genres').scrollTop = 0;
+}
+function drawStyles() {
+  const list = offered(); draft.g = draft.g.filter(k => list.some(g => g.k === k));
+  $('depts').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.d === draft.d));
+  $('genres').replaceChildren(...list.map(g => {
+    const b = el('button', 'genre'), t = el('i'), src = coverFor(g.k, draft.d);
+    if (src) { const im = el('img'); im.alt = ''; im.src = img(src, 400); im.onerror = () => im.remove(); b.append(im); }
+    t.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>';
+    b.append(el('span', '', g.name), t); b.setAttribute('aria-pressed', draft.g.includes(g.k));
+    b.onclick = () => { draft.g = draft.g.includes(g.k) ? draft.g.filter(k => k !== g.k) : [...draft.g, g.k]; b.setAttribute('aria-pressed', draft.g.includes(g.k)); foot(); };
+    return b;
+  }));
+  foot();
+}
+function foot() { $('stylego').disabled = !draft.g.length; $('allstyles').textContent = draft.g.length === offered().length ? 'Clear' : 'Pick all'; }
+const coverFor = (k, d) => { const c = (window.COVERS || {})[k] || {}; return c[d] || c.all || c.m || c.w; };
+$('depts').onclick = e => { const d = e.target.dataset.d; if (d) { draft.d = d; drawStyles(); } };
+$('allstyles').onclick = () => { draft.g = draft.g.length === offered().length ? [] : offered().map(g => g.k); drawStyles(); };
+$('stylego').onclick = () => {
+  mine = draft; save(styleKey(me), mine); $('stylebox').close();
+  redeal(); tab('swipe'); loadAll();
+};
+$('stylebox').oncancel = e => { if (!load(styleKey(me), null)) e.preventDefault(); };
+$('styles').onclick = () => { if (me) pickStyles(); };
 $('add').onsubmit = e => { e.preventDefault(); const n = $('name').value.trim(); if (n) start(n); };
 $('picker').oncancel = e => { if (!me) e.preventDefault(); };
 $('who').onclick = pickPerson;
 for (const t in TABS) $(TABS[t]).onclick = () => tab(t);
 $('yes').onclick = () => swipe(true); $('no').onclick = () => swipe(false); $('undo').onclick = undo;
 addEventListener('keydown', e => {
-  if ($('picker').open || $('swipe').hidden) return;
+  if ($('picker').open || $('stylebox').open || $('swipe').hidden) return;
   if (e.key === 'ArrowRight') swipe(true); else if (e.key === 'ArrowLeft') swipe(false); else if (e.key === 'Backspace') undo();
 });
 const last = load('cs.me', null);
 if (last) start(last); else pickPerson();
-loadAll();
 </script>
 </body>
 </html>
